@@ -1,34 +1,17 @@
 import { useState } from "react";
 
-export default function ChatInput({
-  disabled,
-  onGenerateImage,
-  onSend,
-  onStop,
-}) {
+export default function ChatInput({ disabled, onSend, onStop }) {
   const [content, setContent] = useState("");
   const [files, setFiles] = useState([]);
-
-  function reset(form) {
-    setContent("");
-    setFiles([]);
-    form.reset();
-  }
 
   function submit(event) {
     event.preventDefault();
     const trimmed = content.trim();
     if ((!trimmed && !files.length) || disabled) return;
     onSend(trimmed, files);
-    reset(event.currentTarget);
-  }
-
-  function generateImage(event) {
-    const form = event.currentTarget.form;
-    const trimmed = content.trim();
-    if (!trimmed || disabled) return;
-    onGenerateImage(trimmed, files);
-    reset(form);
+    setContent("");
+    setFiles([]);
+    event.currentTarget.reset();
   }
 
   function updateFiles(event) {
@@ -82,23 +65,13 @@ export default function ChatInput({
             Stop
           </button>
         ) : (
-          <div className="composer-submit-actions">
-            <button
-              className="button button-secondary image-button"
-              type="button"
-              onClick={generateImage}
-              disabled={!content.trim()}
-            >
-              Image
-            </button>
-            <button
-              className="button button-primary send-button"
-              type="submit"
-              disabled={!content.trim() && !files.length}
-            >
-              Send
-            </button>
-          </div>
+          <button
+            className="button button-primary send-button"
+            type="submit"
+            disabled={!content.trim() && !files.length}
+          >
+            Send
+          </button>
         )}
       </div>
     </form>

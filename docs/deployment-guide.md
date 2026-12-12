@@ -30,10 +30,6 @@ Set:
 - `DEEPSEEK_API_KEY`
 - `GEMINI_API_KEY`
 - `AI_MODEL`
-- `IMAGE_PROVIDER`
-- `AI_IMAGE_MODEL`
-- `POLLINATIONS_API_KEY`
-- `POLLINATIONS_BASE_URL`
 - `AI_WEB_SEARCH`
 - `AI_WEB_SEARCH_TIMEOUT_MS`
 - `AI_TEXT_TIMEOUT_MS`
@@ -51,43 +47,7 @@ CLIENT_URL=https://your-site-name.netlify.app
 
 The checked-in `vercel.json` builds the Vite client from `client/` and serves the Express API through `api/[...path].js`.
 
-### 1. Create a Gemini API key
-
-1. Open [Google AI Studio](https://aistudio.google.com/app/apikey) and sign in.
-2. Select **Create API key**, choose an existing Google Cloud project or create one, and copy the key.
-3. Keep the key server-side. Do not put it in a `VITE_*` variable, client source code, Git, or screenshots.
-4. Confirm that the selected project and account have access to the Gemini image model. Availability and billing can vary by region and account.
-
-### 2. Configure Vercel
-
-Import the repository into Vercel with the repository root as the project root. In **Project Settings > Environment Variables**, add these variables for **Production** (and Preview if you test previews):
-
-```env
-NODE_ENV=production
-MONGO_URI=mongodb+srv://<user>:<password>@<cluster>/<database>?retryWrites=true&w=majority
-JWT_SECRET=<long-random-secret>
-JWT_EXPIRES_IN=7d
-CLIENT_URL=https://your-project.vercel.app
-AI_PROVIDER=gemini
-AI_BASE_URL=https://generativelanguage.googleapis.com/v1beta
-GEMINI_API_KEY=<key-from-google-ai-studio>
-AI_MODEL=gemini-3.1-flash-lite
-IMAGE_PROVIDER=gemini
-AI_IMAGE_MODEL=gemini-3.1-flash-lite-image
-AI_WEB_SEARCH=false
-AI_TEXT_TIMEOUT_MS=60000
-AI_MAX_OUTPUT_TOKENS=4096
-```
-
-`AI_API_KEY` can be used instead of `GEMINI_API_KEY`. Do not set both to different keys. `VITE_API_BASE_URL` is optional because the client defaults to `/api` on Vercel.
-
-Click **Redeploy** after changing environment variables. Test `https://your-project.vercel.app/api/health`, then log in and send a prompt such as `Create a square illustration of a red bicycle in a studio`. The generated image appears as an assistant attachment. Vercel function storage is temporary, so move uploads to object storage for durable history.
-
-### 3. Rotate exposed credentials
-
-The credentials currently present in the local environment file should be treated as exposed. Revoke or replace the shown Gemini key in Google AI Studio, rotate the MongoDB database-user password in Atlas, generate a new long random `JWT_SECRET`, update local `.env` files and Vercel Environment Variables, then redeploy and verify health and login.
-
-Use your deployed Vercel URL for `CLIENT_URL`, for example:
+Set the same backend environment variables in Vercel. Use your Vercel site URL for `CLIENT_URL`, for example:
 
 ```env
 CLIENT_URL=https://your-site-name.vercel.app
@@ -137,34 +97,6 @@ AI_PROVIDER=gemini
 GEMINI_API_KEY=your_gemini_key
 AI_MODEL=gemini-3.1-flash-lite
 ```
-
-For Gemini image generation, keep the chat model and add the image model:
-
-```env
-AI_PROVIDER=gemini
-AI_BASE_URL=https://generativelanguage.googleapis.com/v1beta
-GEMINI_API_KEY=your_gemini_key
-AI_MODEL=gemini-3.1-flash-lite
-IMAGE_PROVIDER=gemini
-AI_IMAGE_MODEL=gemini-3.1-flash-lite-image
-```
-
-The server uses `AI_MODEL` for normal chat and `AI_IMAGE_MODEL` for `POST /api/chat/image`. Generated image bytes are stored as assistant attachments and reused through the existing authenticated attachment download endpoint.
-
-To use Pollinations for image generation while keeping Gemini for chat, set:
-
-```env
-AI_PROVIDER=gemini
-AI_BASE_URL=https://generativelanguage.googleapis.com/v1beta
-GEMINI_API_KEY=your_gemini_key
-AI_MODEL=gemini-3.1-flash-lite
-IMAGE_PROVIDER=pollinations
-POLLINATIONS_API_KEY=your_pollinations_key
-POLLINATIONS_BASE_URL=https://gen.pollinations.ai
-AI_IMAGE_MODEL=zimage
-```
-
-Pollinations image generation uses the OpenAI-compatible `/v1/images/generations` endpoint with base64 image output. Reference-image generation/editing remains provider-dependent.
 
 You can use `AI_API_KEY` instead of `GEMINI_API_KEY` for Gemini. When `AI_PROVIDER=gemini`, `AI_BASE_URL` defaults to `https://generativelanguage.googleapis.com/v1beta`.
 

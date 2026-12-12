@@ -7,8 +7,6 @@ const aiProvider = (process.env.AI_PROVIDER || "mock").trim().toLowerCase();
 const DEFAULT_AI_WEB_SEARCH_TIMEOUT_MS = 20000;
 const DEFAULT_AI_TEXT_TIMEOUT_MS = 20000;
 const DEFAULT_AI_MAX_OUTPUT_TOKENS = 2048;
-const DEFAULT_AI_IMAGE_MODEL = "gemini-3.1-flash-lite-image";
-const DEFAULT_IMAGE_PROVIDER = "gemini";
 
 function positiveNumber(value, fallback) {
   const parsed = Number(value);
@@ -65,13 +63,6 @@ export const env = {
     (aiProvider === "gemini" ? process.env.GEMINI_API_KEY : "") ||
     "",
   aiModel: process.env.AI_MODEL || selectedAiDefaults.model,
-  aiImageModel: process.env.AI_IMAGE_MODEL || DEFAULT_AI_IMAGE_MODEL,
-  imageProvider: (process.env.IMAGE_PROVIDER || DEFAULT_IMAGE_PROVIDER)
-    .trim()
-    .toLowerCase(),
-  pollinationsApiKey: process.env.POLLINATIONS_API_KEY || "",
-  pollinationsBaseUrl:
-    process.env.POLLINATIONS_BASE_URL || "https://gen.pollinations.ai",
   aiWebSearch: process.env.AI_WEB_SEARCH === "true",
   aiWebSearchTimeoutMs: positiveNumber(
     process.env.AI_WEB_SEARCH_TIMEOUT_MS,

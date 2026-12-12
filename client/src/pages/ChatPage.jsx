@@ -159,56 +159,6 @@ export default function ChatPage() {
     }
   }
 
-  async function generateImage(content, files = []) {
-    activeRequestRef.current?.abort();
-    const controller = new AbortController();
-    activeRequestRef.current = controller;
-    const optimisticId = `pending-image-${Date.now()}`;
-
-    setSending(true);
-    setError("");
-    setMessages((current) => [
-      ...current,
-      {
-        _id: optimisticId,
-        role: "user",
-        content,
-        createdAt: new Date().toISOString(),
-      },
-    ]);
-
-    try {
-      const res = await chatService.generateImage({
-        conversationId: activeId || undefined,
-        content,
-        files,
-        signal: controller.signal,
-      });
-      const { conversation, messages: newMessages } = res.data.data;
-      setActiveId(conversation._id);
-      setMessages((current) => [
-        ...current.filter((message) => message._id !== optimisticId),
-        ...newMessages,
-      ]);
-      setConversations((current) => {
-        const withoutCurrent = current.filter(
-          (item) => item._id !== conversation._id,
-        );
-        return sortConversations([conversation, ...withoutCurrent]);
-      });
-    } catch (err) {
-      setMessages((current) =>
-        current.filter((message) => message._id !== optimisticId),
-      );
-      if (!isCanceled(err)) setError(friendlyError(err));
-    } finally {
-      if (activeRequestRef.current === controller) {
-        activeRequestRef.current = null;
-      }
-      setSending(false);
-    }
-  }
-
   async function regenerateLastResponse() {
     if (!activeId || sending) return;
 
@@ -384,12 +334,7 @@ export default function ChatPage() {
           )}
           {sending ? <LoadingSpinner label="Assistant is responding" /> : null}
         </div>
-        <ChatInput
-          disabled={sending}
-          onGenerateImage={generateImage}
-          onSend={send}
-          onStop={stopGenerating}
-        />
+        <ChatInput disabled={sending} onSend={send} onStop={stopGenerating} />
       </section>
 
       {renameTarget ? (
