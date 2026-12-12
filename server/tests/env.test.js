@@ -10,6 +10,10 @@ async function loadEnv(overrides = {}) {
   vi.stubEnv("DEEPSEEK_API_KEY", "");
   vi.stubEnv("GEMINI_API_KEY", "");
   vi.stubEnv("AI_MODEL", "");
+  vi.stubEnv("AI_IMAGE_MODEL", "");
+  vi.stubEnv("IMAGE_PROVIDER", "");
+  vi.stubEnv("POLLINATIONS_API_KEY", "");
+  vi.stubEnv("POLLINATIONS_BASE_URL", "");
   vi.stubEnv("AI_WEB_SEARCH_TIMEOUT_MS", "");
   vi.stubEnv("AI_TEXT_TIMEOUT_MS", "");
   vi.stubEnv("AI_MAX_OUTPUT_TOKENS", "");
@@ -62,6 +66,22 @@ describe("AI provider environment defaults", () => {
     );
     expect(env.aiApiKey).toBe("gemini-test-key");
     expect(env.aiModel).toBe("gemini-3.1-flash-lite");
+    expect(env.aiImageModel).toBe("gemini-3.1-flash-lite-image");
+    expect(env.imageProvider).toBe("gemini");
+  });
+
+  it("reads Pollinations image provider settings", async () => {
+    const { env } = await loadEnv({
+      IMAGE_PROVIDER: "pollinations",
+      POLLINATIONS_API_KEY: "pollinations-test-key",
+      POLLINATIONS_BASE_URL: "https://example.pollinations.test",
+      AI_IMAGE_MODEL: "zimage",
+    });
+
+    expect(env.imageProvider).toBe("pollinations");
+    expect(env.pollinationsApiKey).toBe("pollinations-test-key");
+    expect(env.pollinationsBaseUrl).toBe("https://example.pollinations.test");
+    expect(env.aiImageModel).toBe("zimage");
   });
 
   it("lets generic AI settings override provider presets", async () => {

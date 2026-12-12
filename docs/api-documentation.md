@@ -32,6 +32,7 @@ Core endpoints:
 - `GET /api/conversations/:id/messages` returns ordered messages.
 - `POST /api/conversations/:id/messages` saves a user message.
 - `POST /api/chat` sends a user question and returns an assistant response.
+- `POST /api/chat/image` generates an image from a prompt, optionally using attached reference images.
 - `GET /api/attachments/messages/:messageId/attachments/:attachmentId` downloads an owned message attachment.
 - `GET /api/admin/dashboard` returns counts and analytics.
 - `GET /api/admin/users` returns users.

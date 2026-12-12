@@ -1,5 +1,6 @@
 import { Router } from "express";
 import {
+  generateChatImage,
   regenerateChatMessage,
   sendChatMessage,
 } from "../controllers/chatController.js";
@@ -9,6 +10,7 @@ import { chatLimiter } from "../middleware/rateLimiters.js";
 import { chatUpload } from "../middleware/upload.js";
 import {
   chatValidator,
+  imageGenerationValidator,
   regenerateValidator,
   requireChatContent,
 } from "../validators/conversationValidators.js";
@@ -24,6 +26,16 @@ chatRouter.post(
   validateRequest,
   requireChatContent,
   sendChatMessage,
+);
+
+chatRouter.post(
+  "/image",
+  protect,
+  chatLimiter,
+  chatUpload.array("attachments", 3),
+  imageGenerationValidator,
+  validateRequest,
+  generateChatImage,
 );
 
 chatRouter.post(

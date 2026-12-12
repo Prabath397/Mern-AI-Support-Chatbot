@@ -1,13 +1,17 @@
 import { Conversation } from "../models/Conversation.js";
 import { Message } from "../models/Message.js";
 import { findOwnedConversation } from "../middleware/ownership.js";
-import { generateAssistantReply } from "../services/aiService.js";
+import {
+  generateAssistantReply,
+  generateImageReply,
+} from "../services/aiService.js";
 import {
   attachmentContext,
   buildAttachmentMetadata,
 } from "../services/attachmentService.js";
 import { getSystemSetting } from "../services/systemSettingService.js";
 import { generateTitle } from "../services/titleService.js";
+import { env } from "../config/env.js";
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { sendSuccess } from "../utils/responses.js";
@@ -19,6 +23,23 @@ function messageContentWithAttachmentContext(message, label) {
     : message.content;
 }
 
+function isImageGenerationPrompt(content) {
+  return /\b(generate|create|make|draw|paint|illustrate)\b.{0,80}\b(image|picture|photo|art|illustration)\b/i.test(
+    content || "",
+  );
+}
+
+async function findOrCreateConversation({ conversationId, userId, title }) {
+  if (conversationId) {
+    return findOwnedConversation(userId, conversationId);
+  }
+
+  return Conversation.create({
+    user: userId,
+    title,
+  });
+}
+
 export const sendChatMessage = asyncHandler(async (req, res) => {
   const { conversationId, content } = req.body;
   const attachments = await buildAttachmentMetadata(req.files || []);
@@ -27,16 +48,18 @@ export const sendChatMessage = asyncHandler(async (req, res) => {
     .join(", ");
   const savedContent =
     content || `Attached ${attachments.length} file(s): ${attachmentNames}`;
-  let conversation;
 
-  if (conversationId) {
-    conversation = await findOwnedConversation(req.user._id, conversationId);
-  } else {
-    conversation = await Conversation.create({
-      user: req.user._id,
-      title: generateTitle(savedContent),
-    });
+  if (isImageGenerationPrompt(savedContent)) {
+    req.body.content = savedContent;
+    req.builtAttachments = attachments;
+    return generateChatImage(req, res);
   }
+
+  const conversation = await findOrCreateConversation({
+    conversationId,
+    userId: req.user._id,
+    title: generateTitle(savedContent),
+  });
 
   const previousMessages = await Message.find({
     conversation: conversation._id,
@@ -87,6 +110,7 @@ export const sendChatMessage = asyncHandler(async (req, res) => {
     conversation: conversation._id,
     role: "assistant",
     content: aiResult.content,
+    attachments: aiResult.attachments || [],
     tokenUsage: aiResult.tokenUsage,
   });
 
@@ -104,6 +128,69 @@ export const sendChatMessage = asyncHandler(async (req, res) => {
       provider: aiResult.provider,
     },
     "Assistant response generated.",
+    201,
+  );
+});
+
+export const generateChatImage = asyncHandler(async (req, res) => {
+  const { conversationId, content } = req.body;
+  const prompt = (content || "").trim();
+  const attachments =
+    req.builtAttachments || (await buildAttachmentMetadata(req.files || []));
+  const conversation = await findOrCreateConversation({
+    conversationId,
+    userId: req.user._id,
+    title: generateTitle(`Image: ${prompt}`),
+  });
+
+  const previousMessages = await Message.find({
+    conversation: conversation._id,
+  })
+    .sort({ createdAt: 1 })
+    .limit(30);
+
+  const userMessage = await Message.create({
+    conversation: conversation._id,
+    role: "user",
+    content: prompt,
+    attachments,
+  });
+
+  let aiResult;
+  try {
+    aiResult = await generateImageReply({ prompt, attachments });
+  } catch (error) {
+    console.error("AI image provider error:", error.message);
+    throw new ApiError(
+      502,
+      env.isProduction
+        ? "Image generation is temporarily unavailable. Please try again."
+        : `Image generation failed: ${error.message.slice(0, 500)}`,
+    );
+  }
+
+  const assistantMessage = await Message.create({
+    conversation: conversation._id,
+    role: "assistant",
+    content: aiResult.content,
+    attachments: aiResult.attachments || [],
+    tokenUsage: aiResult.tokenUsage,
+  });
+
+  if (previousMessages.length === 0) {
+    conversation.title = generateTitle(`Image: ${prompt}`);
+  }
+  conversation.updatedAt = new Date();
+  await conversation.save();
+
+  sendSuccess(
+    res,
+    {
+      conversation,
+      messages: [userMessage, assistantMessage],
+      provider: aiResult.provider,
+    },
+    "Image generated.",
     201,
   );
 });
@@ -172,6 +259,7 @@ export const regenerateChatMessage = asyncHandler(async (req, res) => {
     conversation: conversation._id,
     role: "assistant",
     content: aiResult.content,
+    attachments: aiResult.attachments || [],
     tokenUsage: aiResult.tokenUsage,
   });
 

@@ -46,6 +46,17 @@ export const chatValidator = [
     .withMessage("Message content must be 20,000 characters or less."),
 ];
 
+export const imageGenerationValidator = [
+  body("conversationId")
+    .optional()
+    .isMongoId()
+    .withMessage("Invalid conversation id."),
+  body("content")
+    .trim()
+    .isLength({ min: 1, max: 20000 })
+    .withMessage("Image prompt is required."),
+];
+
 export const regenerateValidator = [
   body("conversationId").isMongoId().withMessage("Invalid conversation id."),
 ];

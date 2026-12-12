@@ -1,4 +1,6 @@
 import fs from "fs/promises";
+import path from "path";
+import { randomUUID } from "crypto";
 import { env } from "../config/env.js";
 
 const MATH_FORMATTING_INSTRUCTIONS =
@@ -182,6 +184,73 @@ async function buildGeminiAttachmentParts(attachments = []) {
   );
 }
 
+async function buildGeminiImageParts(prompt, attachments = []) {
+  const imageAttachments = attachments.filter(
+    (attachment) =>
+      attachment?.path && attachment.mimeType?.startsWith("image/"),
+  );
+  const imageInputs = await Promise.all(
+    imageAttachments.map(async (attachment) => ({
+      inline_data: {
+        mime_type: attachment.mimeType,
+        data: await fs.readFile(attachment.path, "base64"),
+      },
+    })),
+  );
+
+  return [{ text: prompt }, ...imageInputs];
+}
+
+async function saveGeminiGeneratedImages(data) {
+  const images = (data.candidates || [])
+    .flatMap((candidate) => candidate.content?.parts || [])
+    .map((part) => part.inlineData || part.inline_data)
+    .filter((inlineData) => inlineData?.data)
+    .map((inlineData) => ({
+      data: inlineData.data,
+      mimeType: inlineData.mimeType || inlineData.mime_type || "image/png",
+    }))
+    .filter((image) => image.mimeType.startsWith("image/"));
+
+  return saveGeneratedImageAttachments(images);
+}
+
+async function saveGeneratedImageAttachments(images) {
+  if (!images.length) return [];
+
+  const uploadDir = path.resolve(process.cwd(), env.uploadDir);
+  await fs.mkdir(uploadDir, { recursive: true });
+  return Promise.all(
+    images.map(async (image, index) => {
+      const extension = image.mimeType.split("/")[1] || "png";
+      const storedName = `generated-${randomUUID()}.${extension}`;
+      const filePath = path.join(uploadDir, storedName);
+      const buffer = Buffer.from(image.data, "base64");
+      await fs.writeFile(filePath, buffer);
+      return {
+        originalName: `generated-image-${index + 1}.${extension}`,
+        storedName,
+        mimeType: image.mimeType,
+        size: buffer.length,
+        path: filePath,
+        extractedText: "",
+      };
+    }),
+  );
+}
+
+function imageProviderErrorMessage() {
+  if (env.imageProvider === "pollinations" && !env.pollinationsApiKey) {
+    return "Pollinations image generation requires POLLINATIONS_API_KEY.";
+  }
+
+  if (env.imageProvider === "gemini" && !env.aiApiKey) {
+    return "Gemini image generation requires AI_API_KEY or GEMINI_API_KEY.";
+  }
+
+  return "";
+}
+
 async function buildOpenAiImageParts(attachments = []) {
   const supportedAttachments = attachments.filter(canSendOpenAiImageData);
 
@@ -213,7 +282,8 @@ async function buildOpenAiResponsesInput(messages, attachments = []) {
       latestUserMessage.content = [
         {
           type: "input_text",
-          text: latestUserMessage.content || "Please inspect the uploaded image.",
+          text:
+            latestUserMessage.content || "Please inspect the uploaded image.",
         },
         ...imageParts,
       ];
@@ -504,6 +574,135 @@ async function callGeminiProvider({
       messages.at(-1)?.content || "",
     ),
     provider: env.aiProvider,
+  };
+}
+
+export async function generateImageReply({ prompt, attachments = [] }) {
+  const configError = imageProviderErrorMessage();
+  if (configError) {
+    return {
+      content: `${configError} Prompt: "${prompt}"`,
+      attachments: [],
+      tokenUsage: {
+        prompt: estimateTokens(prompt),
+        completion: 0,
+        total: estimateTokens(prompt),
+      },
+      provider: `${env.imageProvider}-image-unconfigured`,
+    };
+  }
+
+  if (env.imageProvider === "pollinations") {
+    return generatePollinationsImageReply({ prompt });
+  }
+
+  if (env.imageProvider !== "gemini") {
+    throw new Error(`Unsupported IMAGE_PROVIDER: ${env.imageProvider}.`);
+  }
+
+  if (env.aiProvider !== "gemini") {
+    throw new Error("Image generation requires AI_PROVIDER=gemini.");
+  }
+
+  const baseUrl = env.aiBaseUrl.replace(/\/$/, "");
+  const response = await fetch(
+    `${baseUrl}/${geminiModelPath(env.aiImageModel)}:generateContent`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": env.aiApiKey,
+      },
+      body: JSON.stringify({
+        contents: [
+          {
+            role: "user",
+            parts: await buildGeminiImageParts(prompt, attachments),
+          },
+        ],
+        generationConfig: {
+          responseModalities: ["TEXT", "IMAGE"],
+        },
+      }),
+      signal: AbortSignal.timeout(env.aiTextTimeoutMs),
+    },
+  );
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(
+      `Gemini image request failed with ${response.status}: ${errorText.slice(0, 300)}`,
+    );
+  }
+
+  const data = await response.json();
+  const generatedAttachments = await saveGeminiGeneratedImages(data);
+  if (!generatedAttachments.length) {
+    throw new Error("Gemini image response did not include an output image.");
+  }
+
+  const content = geminiOutputText(data) || "Here is the generated image.";
+
+  return {
+    content,
+    attachments: generatedAttachments,
+    tokenUsage: {
+      prompt: estimateTokens(prompt),
+      completion: estimateTokens(content),
+      total: estimateTokens(prompt) + estimateTokens(content),
+    },
+    provider: `${env.aiProvider}-image`,
+  };
+}
+
+async function generatePollinationsImageReply({ prompt }) {
+  const baseUrl = env.pollinationsBaseUrl.replace(/\/$/, "");
+  const response = await fetch(`${baseUrl}/v1/images/generations`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${env.pollinationsApiKey}`,
+    },
+    body: JSON.stringify({
+      model: env.aiImageModel || "zimage",
+      prompt,
+      n: 1,
+      size: "1024x1024",
+      response_format: "b64_json",
+    }),
+    signal: AbortSignal.timeout(env.aiTextTimeoutMs),
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(
+      `Pollinations image request failed with ${response.status}: ${errorText.slice(0, 300)}`,
+    );
+  }
+
+  const data = await response.json();
+  const image = data.data?.[0];
+  if (!image?.b64_json) {
+    throw new Error("Pollinations image response did not include b64_json.");
+  }
+
+  const generatedAttachments = await saveGeneratedImageAttachments([
+    {
+      data: image.b64_json,
+      mimeType: "image/png",
+    },
+  ]);
+  const content = "Here is the generated image.";
+
+  return {
+    content,
+    attachments: generatedAttachments,
+    tokenUsage: {
+      prompt: estimateTokens(prompt),
+      completion: estimateTokens(content),
+      total: estimateTokens(prompt) + estimateTokens(content),
+    },
+    provider: `${env.imageProvider}-image`,
   };
 }
 

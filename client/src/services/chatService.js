@@ -10,6 +10,14 @@ export const chatService = {
   deleteConversation: (id) => api.delete(`/conversations/${id}`),
   regenerateMessage: ({ conversationId, signal }) =>
     api.post("/chat/regenerate", { conversationId }, { signal }),
+  generateImage: ({ content, conversationId, files = [], signal }) => {
+    const formData = new FormData();
+    formData.append("content", content);
+    if (conversationId) formData.append("conversationId", conversationId);
+    files.forEach((file) => formData.append("attachments", file));
+
+    return api.post("/chat/image", formData, { signal });
+  },
   sendMessage: ({ content, conversationId, files = [], signal }) => {
     if (!files.length) {
       return api.post("/chat", { content, conversationId }, { signal });
