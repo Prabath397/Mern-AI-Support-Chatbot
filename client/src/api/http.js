@@ -2,12 +2,7 @@ import axios from "axios";
 
 const configuredApiBaseUrl = import.meta.env.VITE_API_BASE_URL;
 const apiBaseUrl = configuredApiBaseUrl?.replace(/\/index\.js\/?$/, "/api");
-const usesVercelBackend = /^https?:\/\/[^/]+\.vercel\.app(?:\/|$)/i.test(
-  apiBaseUrl || "",
-);
-const useVercelFunction =
-  import.meta.env.PROD &&
-  (!apiBaseUrl || !apiBaseUrl.startsWith("http") || usesVercelBackend);
+const useVercelFunction = import.meta.env.PROD && !apiBaseUrl?.startsWith("http");
 
 export const api = axios.create({
   baseURL: useVercelFunction

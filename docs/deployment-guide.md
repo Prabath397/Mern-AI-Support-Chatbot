@@ -53,7 +53,7 @@ Set the same backend environment variables in Vercel. Use your Vercel site URL f
 CLIENT_URL=https://your-site-name.vercel.app
 ```
 
-`VITE_API_BASE_URL` is optional on Vercel. The client routes through the same-site Vercel API function by default, including when this variable points to another `*.vercel.app` deployment. Set it only when intentionally using an API hosted outside Vercel.
+`VITE_API_BASE_URL` is optional when the frontend and API are deployed together from the repository root. If they are separate Vercel projects, set it to the backend project's `/api` URL, such as `https://your-api-project.vercel.app/api`.
 
 ## AI Provider
 
