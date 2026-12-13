@@ -90,6 +90,17 @@ AI_MODEL=openai/gpt-oss-120b
 
 You can use `AI_API_KEY` instead of `GROQ_API_KEY` for Groq. When `AI_PROVIDER=groq`, `AI_BASE_URL` defaults to `https://api.groq.com/openai/v1`.
 
+For OpenRouter, set:
+
+```env
+AI_PROVIDER=openrouter
+AI_BASE_URL=https://openrouter.ai/api/v1
+AI_API_KEY=your_openrouter_api_key
+AI_MODEL=openai/gpt-oss-120b
+```
+
+When `AI_PROVIDER=openrouter`, `AI_BASE_URL` defaults to `https://openrouter.ai/api/v1`.
+
 For Gemini, set:
 
 ```env
