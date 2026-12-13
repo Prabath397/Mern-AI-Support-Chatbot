@@ -16,6 +16,18 @@ import { apiLimiter } from "./middleware/rateLimiters.js";
 export const app = express();
 
 app.set("trust proxy", 1);
+app.use((req, res, next) => {
+  const requestUrl = new URL(req.url, "http://localhost");
+  const route = requestUrl.searchParams.get("route");
+
+  if (requestUrl.pathname === "/index.js" && route) {
+    requestUrl.searchParams.delete("route");
+    const query = requestUrl.searchParams.toString();
+    req.url = `/api/${route}${query ? `?${query}` : ""}`;
+  }
+
+  next();
+});
 app.use(helmet());
 app.use(
   cors({
